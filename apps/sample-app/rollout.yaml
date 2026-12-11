@@ -11,6 +11,12 @@ spec:
     metadata:
       labels: {app: sample-app, app.kubernetes.io/name: sample-app}
     spec:
+      topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels: {app: sample-app}
       containers:
       - name: app
         image: acrargotestdf8e82.azurecr.io/sample-app:e419113
