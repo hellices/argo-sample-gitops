@@ -9,7 +9,7 @@ spec:
     matchLabels: {app: sample-app}
   template:
     metadata:
-      labels: {app: sample-app}
+      labels: {app: sample-app, app.kubernetes.io/name: sample-app}
     spec:
       containers:
       - name: app

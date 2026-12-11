@@ -12,6 +12,8 @@ kind: Service
 metadata:
   name: sample-app-canary
 spec:
-  selector: {app: sample-app}
+  # Distinct selector key so the AKS "unique service selector" safeguard accepts both Services;
+  # Argo Rollouts adds rollouts-pod-template-hash to each at runtime.
+  selector: {app.kubernetes.io/name: sample-app}
   ports:
   - {name: http, port: 80, targetPort: 8080}
