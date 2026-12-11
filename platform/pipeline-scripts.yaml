@@ -1,0 +1,40 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sample-app-pipeline-scripts
+  namespace: argo-workflows
+data:
+  build.sh: |
+    set -euo pipefail
+    REV="$1"
+    TAG=$(echo "$REV" | cut -c1-7)
+    TOKEN_FILE="$AZURE_FEDERATED_TOKEN_FILE"
+    az login --service-principal -u "$AZURE_CLIENT_ID" -t "$AZURE_TENANT_ID" \
+      --federated-token "$(cat "$TOKEN_FILE")" --allow-no-subscriptions -o none
+    az acr build -r acrargotestdf8e82 -t "sample-app:$TAG" --build-arg "VERSION=$TAG" \
+      "https://github.com/hellices/argo-sample-app.git#$REV"
+  bump.sh: |
+    set -eu
+    REV="$1"
+    TAG=$(echo "$REV" | cut -c1-7)
+    apk add --no-cache -q git curl openssl jq
+    b64() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+    NOW=$(date +%s)
+    APP_ID=$(cat /gh/app-id)
+    INSTALLATION_ID=$(cat /gh/installation-id)
+    HDR=$(printf '{"alg":"RS256","typ":"JWT"}' | b64)
+    PAY=$(printf '{"iat":%d,"exp":%d,"iss":"%s"}' $((NOW-60)) $((NOW+540)) "$APP_ID" | b64)
+    SIG=$(printf '%s.%s' "$HDR" "$PAY" | openssl dgst -sha256 -sign /gh/private-key | b64)
+    TOKEN=$(curl -sf -X POST -H "Authorization: Bearer $HDR.$PAY.$SIG" \
+      -H "Accept: application/vnd.github+json" \
+      "https://api.github.com/app/installations/$INSTALLATION_ID/access_tokens" | jq -r .token)
+    BASIC=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+    AUTH="AUTHORIZATION: basic $BASIC"
+    git -c http.extraheader="$AUTH" clone -q --depth 1 https://github.com/hellices/argo-sample-gitops.git /tmp/work
+    cd /tmp/work
+    sed -i "s#\(image: acrargotestdf8e82.azurecr.io/sample-app:\).*#\1$TAG#" apps/sample-app/rollout.yaml
+    if git diff --quiet; then echo "already at $TAG"; exit 0; fi
+    git -c user.name="argo-workflows[bot]" -c user.email="argo-workflows@users.noreply.github.com" \
+      commit -qam "sample-app: deploy $TAG" -m "Source: hellices/argo-sample-app@$REV"
+    git -c http.extraheader="$AUTH" push -q origin HEAD:main
+    echo "bumped sample-app to $TAG"

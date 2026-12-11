@@ -1,0 +1,30 @@
+apiVersion: argoproj.io/v1alpha1
+kind: EventSource
+metadata:
+  name: github
+  namespace: argo-events
+spec:
+  template:
+    container:
+      resources:
+        requests: {cpu: 50m, memory: 64Mi}
+        limits: {memory: 256Mi}
+  service:
+    ports:
+    - {port: 12000, targetPort: 12000}
+  github:
+    sample-app:
+      repositories:
+      - owner: hellices
+        names: [argo-sample-app]
+      webhook:
+        endpoint: /webhooks/github
+        port: "12000"
+        method: POST
+        url: https://e0a9h9ewgnfxc6hr.fz32.alb.azure.com
+      events: [push]
+      webhookSecret:
+        name: github-webhook-secret
+        key: secret
+      contentType: json
+      active: true

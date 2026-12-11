@@ -1,0 +1,40 @@
+# Exposes the GitHub EventSource on the shared AGC gateway (argo/argocd-gw) under /webhooks/github.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: github-webhook
+  namespace: argo-events
+spec:
+  parentRefs:
+  - name: argocd-gw
+    namespace: argo
+    sectionName: https
+  hostnames: [e0a9h9ewgnfxc6hr.fz32.alb.azure.com]
+  rules:
+  - matches:
+    - path: {type: PathPrefix, value: /webhooks/github}
+    backendRefs:
+    - {name: github-eventsource-svc, port: 12000}
+---
+# The webhook endpoint only answers POST; treat any HTTP response as healthy.
+apiVersion: alb.networking.azure.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: github-eventsource
+  namespace: argo-events
+spec:
+  targetRef:
+    group: ""
+    kind: Service
+    name: github-eventsource-svc
+    namespace: argo-events
+  default:
+    interval: 10s
+    timeout: 5s
+    healthyThreshold: 1
+    unhealthyThreshold: 3
+    http:
+      path: /webhooks/github
+      match:
+        statusCodes:
+        - {start: 200, end: 499}

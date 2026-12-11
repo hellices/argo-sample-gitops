@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: sample-app
+  namespace: argo
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/hellices/argo-sample-gitops.git
+    targetRevision: main
+    path: apps/sample-app
+  destination: {server: https://kubernetes.default.svc, namespace: sample-app}
+  # Argo Rollouts shifts HTTPRoute weights during a canary; don't let self-heal revert them.
+  ignoreDifferences:
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    jsonPointers: [/spec/rules/0/backendRefs]
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [CreateNamespace=true, RespectIgnoreDifferences=true]

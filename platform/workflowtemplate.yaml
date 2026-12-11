@@ -1,0 +1,51 @@
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: sample-app-build-deploy
+  namespace: argo-workflows
+spec:
+  entrypoint: main
+  serviceAccountName: argo-workflow
+  ttlStrategy:
+    secondsAfterCompletion: 86400
+  arguments:
+    parameters:
+    - name: revision
+  templates:
+  - name: main
+    steps:
+    - - name: build
+        template: acr-build
+    - - name: bump
+        template: gitops-bump
+
+  # Builds the image with ACR Tasks using the pod's Workload Identity (no Docker daemon needed).
+  - name: acr-build
+    container:
+      image: acrargotestdf8e82.azurecr.io/tools/azure-cli:2.89.0
+      command: [bash, /scripts/build.sh, "{{workflow.parameters.revision}}"]
+      volumeMounts:
+      - {name: scripts, mountPath: /scripts, readOnly: true}
+      resources:
+        requests: {cpu: 100m, memory: 256Mi}
+        limits: {memory: 1Gi}
+    volumes:
+    - name: scripts
+      configMap: {name: sample-app-pipeline-scripts}
+
+  # Mints a short-lived GitHub App installation token and bumps the image tag in the GitOps repo.
+  - name: gitops-bump
+    container:
+      image: acrargotestdf8e82.azurecr.io/tools/alpine:3.22
+      command: [sh, /scripts/bump.sh, "{{workflow.parameters.revision}}"]
+      volumeMounts:
+      - {name: scripts, mountPath: /scripts, readOnly: true}
+      - {name: github-app, mountPath: /gh, readOnly: true}
+      resources:
+        requests: {cpu: 50m, memory: 64Mi}
+        limits: {memory: 256Mi}
+    volumes:
+    - name: scripts
+      configMap: {name: sample-app-pipeline-scripts}
+    - name: github-app
+      secret: {secretName: github-app}
