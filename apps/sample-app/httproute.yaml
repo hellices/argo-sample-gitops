@@ -4,9 +4,13 @@ metadata:
   name: sample-app-route
 spec:
   parentRefs:
-  - name: sample-gw
+  - group: gateway.networking.k8s.io
+    kind: Gateway
+    name: sample-gw
     sectionName: http
   rules:
-  - backendRefs:
+  - matches:
+    - path: {type: PathPrefix, value: /}
+    backendRefs:
     - {name: sample-app-stable, port: 80, weight: 100}
     - {name: sample-app-canary, port: 80, weight: 0}
